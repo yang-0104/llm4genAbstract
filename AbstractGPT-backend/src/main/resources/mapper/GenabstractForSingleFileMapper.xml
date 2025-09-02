@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yupi.springbootinit.mapper.GenabstractForSingleFileMapper">
+
+    <resultMap id="BaseResultMap" type="com.yupi.springbootinit.model.entity.GenabstractForSingleFile">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="userId" column="userId" jdbcType="BIGINT"/>
+            <result property="fileId" column="fileId" jdbcType="BIGINT"/>
+            <result property="textId" column="textId" jdbcType="BIGINT"/>
+            <result property="session_id" column="session_id" jdbcType="VARCHAR"/>
+            <result property="resultId" column="resultId" jdbcType="BIGINT"/>
+            <result property="modelId" column="modelId" jdbcType="BIGINT"/>
+            <result property="mode" column="mode" jdbcType="VARCHAR"/>
+            <result property="wordCount" column="wordCount" jdbcType="INTEGER"/>
+            <result property="isDeepSearch" column="isDeepSearch" jdbcType="INTEGER"/>
+            <result property="isInternet" column="isInternet" jdbcType="INTEGER"/>
+            <result property="token" column="token" jdbcType="INTEGER"/>
+            <result property="createTime" column="createTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,userId,fileId,
+        textId,session_id,
+        resultId,modelId,mode,
+        wordCount,isDeepSearch,isInternet,
+        token,createTime
+    </sql>
+</mapper>

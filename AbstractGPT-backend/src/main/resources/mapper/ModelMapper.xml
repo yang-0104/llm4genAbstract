@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yupi.springbootinit.mapper.ModelMapper">
+
+    <resultMap id="BaseResultMap" type="com.yupi.springbootinit.model.entity.Model">
+        <id property="id" column="id" jdbcType="BIGINT"/>
+        <id property="userId" column="id" jdbcType="BIGINT"/>
+        <result property="name" column="name" jdbcType="VARCHAR"/>
+        <result property="description" column="description" jdbcType="VARCHAR"/>
+        <result property="url" column="url" jdbcType="VARCHAR"/>
+        <result property="icon_url" column="icon_url" jdbcType="VARCHAR"/>
+        <result property="temperature" column="temperature" jdbcType="FLOAT"/>
+        <result property="top_p" column="top_p" jdbcType="FLOAT"/>
+        <result property="top_k" column="top_k" jdbcType="INTEGER"/>
+        <result property="presence_penalty" column="presence_penalty" jdbcType="FLOAT"/>
+        <result property="seed" column="seed" jdbcType="INTEGER"/>
+        <result property="stop" column="stop" jdbcType="VARCHAR"/>
+        <result property="max_tokens" column="max_tokens" jdbcType="INTEGER"/>
+        <result property="input_tokens" column="input_tokens" jdbcType="INTEGER"/>
+        <result property="output_tokens" column="output_tokens" jdbcType="INTEGER"/>
+        <result property="total_tokens" column="total_tokens" jdbcType="INTEGER"/>
+        <result property="createTime" column="createTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,userId
+        ,name,description,url,icon_url,temperature,
+        top_p,top_k,presence_penalty,
+        seed,stop,max_tokens,
+        input_tokens,output_tokens,total_tokens,
+        createTime
+    </sql>
+</mapper>
