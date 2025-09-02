@@ -87,15 +87,10 @@ wx:
 # todo 需替换配置
 cos:
   client:
-    accessKey: AKIDzqVw87vVt3zhAONBdZMwGezUnZ6TdcNt
-    secretKey: PaZKr9C3i8NPFsGPJzQgr13rQlrk8ORF
-    region: ap-beijing
-    bucket: yeh-1325762149
-# 鱼聪明API配置
-yuapi:
-  client:
-    access-key: bvd22luldgeiop9nbftc9q2h9f635qvk
-    secret-key: g2823021spc2dtwxlz4scvn0d3y29pr9
+    accessKey: 
+    secretKey: 
+    region: 
+    bucket: 
 # 接口文档配置
 knife4j:
   enable: true
