@@ -13,6 +13,41 @@ npm install
 or
 
 ```bash
+## 前端部署步骤（中文）
+
+### 环境要求
+- Node.js 16 及以上
+- 推荐使用 pnpm 或 npm
+
+### 部署流程
+1. 安装依赖
+	```bash
+	pnpm install
+	# 或
+	npm install
+	```
+2. 配置环境变量（如有 .env 文件需求，可参考 .env.example）
+	```bash
+	cp .env.example .env
+	# 根据实际情况修改 .env
+	```
+3. 启动开发服务器
+	```bash
+	pnpm dev
+	# 或
+	npm run dev
+	```
+4. 构建生产环境
+	```bash
+	pnpm build
+	# 或
+	npm run build
+	```
+5. 部署 dist 目录到 Web 服务器（如 Nginx、静态托管平台等）
+
+### 常见问题
+- 如遇端口冲突或 API 代理问题，请检查 config/proxy.ts 配置。
+- 推荐使用现代浏览器访问。
 yarn
 ```
 
