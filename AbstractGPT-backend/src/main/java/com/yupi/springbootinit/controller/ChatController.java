@@ -3,6 +3,7 @@ package com.yupi.springbootinit.controller;
 import com.yupi.springbootinit.common.BaseResponse;
 import com.yupi.springbootinit.common.ResultUtils;
 import com.yupi.springbootinit.model.dto.GenabstractForMultiFile.FileAnalysisRequest;
+import com.yupi.springbootinit.model.dto.chat.PassageExplainRequest;
 import com.yupi.springbootinit.model.dto.chart.GenChartByAiFromFileRequest;
 import com.yupi.springbootinit.model.dto.chart.GenChartByAiFromTextRequest;
 import com.yupi.springbootinit.model.entity.User;
@@ -84,6 +85,15 @@ public class ChatController {
                                                              HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(summaryWorkflowService.adjustSummary(sessionId, message, loginUser));
+    }
+
+    @PostMapping("/explainPassage")
+    public BaseResponse<ChatResponseVO> explainPassage(@RequestBody PassageExplainRequest requestBody,
+                                                       HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        Long fileId = requestBody == null ? null : requestBody.getFileId();
+        String passage = requestBody == null ? null : requestBody.getPassage();
+        return ResultUtils.success(aiReadWorkflowService.explainPassage(fileId, passage, loginUser));
     }
 
     @PostMapping("/start/fromMultiFile")

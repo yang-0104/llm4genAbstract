@@ -13,6 +13,10 @@ public class AiReadRecordVO {
     private Date createTime;
     private String sessionId;
     private String fileUrl;
+    private Long documentId;
+    private List<SectionNavVO> sections;
+    private List<String> themes;
+    private List<String> entities;
     private List<AiReadMessageVO> aiReadMessageVOList;
     private static final long serialVersionUID = 1L;
 }

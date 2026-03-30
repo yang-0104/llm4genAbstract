@@ -1,268 +1,349 @@
-# 基于大模型的文档摘要生成系统
+# 基于大模型的文档摘要与阅读分析系统
 
-## 📌 项目概述
+## 项目概述
 
-随着全球数字化文本数据指数级增长，信息过载问题日益突出，传统基于规则或统计的摘要方法（如 TextRank、LSA）难以处理复杂语境下的信息提取需求。本项目是一款基于大语言模型的**文档摘要生成系统**，旨在为用户提供高效、精准、灵活的文档核心内容提取工具，适用于学术论文总结、商业报告分析、新闻聚合等场景。
+这是一个前后端分离的文档理解系统，面向论文、报告、会议纪要、长文档阅读等场景，支持：
 
-系统采用前后端分离架构，集成主流大模型能力与RAG技术，支持单 / 多文档处理、自定义摘要参数、交互式优化等核心功能，有效弥补通用大模型在垂直文档摘要场景的适配性不足问题。
+- 单文档摘要
+- 多文档对比分析
+- AI 阅读 / 问答
+- 历史记录与文档管理
 
-![image-20250909155401832](./README2.assets/image-20250909155401832.png)
+当前版本的后端已经从“全文直接塞 Prompt 一次性生成”的 demo 风格实现，重构为**长文档结构化处理中间层驱动**的实现：
 
-## 🛠️ 技术栈
+- 单文档先做 `parse -> section -> chunk -> chunk summary -> section summary -> document memory`
+- 最终摘要、提纲、思维导图分阶段独立生成
+- 多文档分析基于 `DocumentProfile` 做维度推荐与对比报告生成
+- AI 阅读基于文档 chunk 检索与 citation 回答，而不是单纯依赖“全文 + 历史对话”
 
-### 前端技术
+## 技术栈
 
-- **框架**: React + Umi + Ant Design Pro
-- **可视化**: Ant Design Charts 、 Ant Design X、Ant Design、React-Markdown
-- **文档预览**: 腾讯云数据万象服务
+### 前端
 
-### 后端技术
+- React
+- Umi
+- Ant Design Pro
+- Ant Design Charts
+- React Markdown
+- 腾讯云数据万象预览
 
-- **核心框架**: SpringBoot 2.7.x
-- **ORM**: MyBatis-Plus
-- **文件存储**: 腾讯云COS + Mysql8
-- **AI集成**: 阿里百炼平台API + LangChain4J、(多端低代码开发平台）
-- **API 文档生成：**Swagger+Open API
+### 后端
 
-### 大模型服务
+- Java 17
+- Spring Boot 2.7.x
+- MyBatis-Plus
+- MySQL 8
+- 腾讯云 COS
+- DashScope / 通义 / DeepSeek 模型调用
+- Moonshot / Kimi 文档正文抽取
+- SSE
 
-**阿里百炼平台 ：**统一 API 框架，支持通义千问、DeepSeek 等多模型调用，简化模型集成与维护
+说明：
 
-**Kimi 大模型** ：预处理上传文件，实现格式规范化、内容提取、关键信息标注，优化输入数据质量
+- 仓库中保留了 `LangChain4j` 相关依赖，但当前主链路不是基于 LangChain4j 编排完成的。
+- 当前主链路的长文档摘要、多文档分析、AI 阅读增强，主要由 `service/chat` 下的自定义 workflow 实现。
 
-**LangChain4J ：**Java 版 RAG 框架，构建检索增强生成逻辑，提升摘要准确性与语义相关性
+## 主要功能
 
-**text-embedding-v3 ：**通义千问嵌入模型，将文本转换为高维向量，支撑语义检索
+### 1. 单文档摘要
 
-**bge-reranker-v2-m3 ：**本地部署重排序模型，优化检索结果顺序，提升上下文对齐度
+支持文件上传或文本输入，兼容旧接口：
 
-## 🚀 功能特性
+- `/api/chat/start/fromFile`
+- `/api/chat/start/fromText`
+- `/api/chat/sendForAdjust`
 
-### 1.**单文档摘要生成**
+当前后端实现流程：
 
-支持 PDF/Word/Markdown 等多格式上传 / 文本输入；自定义摘要长度、模型类型、参数（深度思考 / 联网搜索）；输出摘要 + 思维导图 + 文档大纲，支持用户输入指令调整摘要结果
+1. 文档上传、COS 存储、Moonshot/Kimi 正文抽取
+2. 文本清洗与结构化解析
+3. section-aware + token-aware chunk 切分
+4. chunk 级结构化摘要
+5. section 级聚合摘要
+6. document memory 构建
+7. 分别生成：
+   - 摘要 Markdown
+   - 大纲 Markdown
+   - 思维导图 JSON
+8. 兼容旧前端返回 `genText / genCode / genOutline`
 
-<img src="./README2.assets/image-20250910012114078.png" alt="image-20250910012114078" style="zoom:150%;" />
+二次调整不再依赖恢复整篇长会话，而是优先基于 `document memory + 当前结果` 做 rewrite。
 
-![image-20250910012632710](./README2.assets/image-20250910012632710.png)
+### 2. 多文档分析
 
+兼容旧接口：
 
+- `/api/chat/start/fromMultiFile`
+- `/api/chat/get/analysisItems`
+- `/api/chat/start/fromAnalysisItems`
+- `/api/chat/SSE`
 
-![image-20250910012645118](./README2.assets/image-20250910012645118.png)
+当前后端实现流程：
 
-![image-20250910012619820](./README2.assets/image-20250910012619820.png)
+1. 批量上传时，每篇文档先走新的长文档摘要 pipeline
+2. 为每篇文档生成 `DocumentProfile`
+3. 多文档分析阶段读取多个 `DocumentProfile`
+4. 推荐分析维度时输出严格 JSON
+5. 用户选择维度后，生成结构化 comparison result
+6. 最终再组装 Markdown 报告
 
-### **2.多文档对比分析**
+为了兼容旧前端和历史页：
 
-批量上传 / 选择文档；自动分析文档关联性与差异；推荐分析角度（如技术栈对比、创新点）；生成结构化对比报告
+- 新结果会写入新的 `multi_doc_analysis_task` / `multi_doc_analysis_task_file`
+- 同时仍会兼容写入旧的 `genabstract_for_multi_file`
 
-![image-20250910013018971](./README2.assets/image-20250910013018971.png)
+### 3. AI 阅读
 
-![image-20250910013033458](./README2.assets/image-20250910013033458.png)
+兼容旧入口：
 
-![image-20250910013049815](./README2.assets/image-20250910013049815.png)
+- `/api/chat/start/AdvancedAnalysis`
+- `/api/chat/send`
+- `/api/articleFile/enterAiRead`
 
-![image-20250910013059602](./README2.assets/image-20250910013059602.png)
+当前实现：
 
-![image-20250910013121524](./README2.assets/image-20250910013121524.png)
+- 打开文档时先确保生成解析结果与 document memory
+- 问答时基于 chunk 检索，而不是直接全文问答
+- 回答中支持 citation 返回
+- 返回章节导航、主题、实体等后端数据
 
-![image-20250910013143556](./README2.assets/image-20250910013143556.png)
+新增接口：
 
-### 3.AI 阅读辅助
+- `/api/chat/explainPassage`
 
-双栏式交互界面（文档预览 + 智能问答）；支持选段解释、自由提问；基于 Markdown 渲染结构化答案
+用于对选中文本做局部解释，输入是选段文本，后端会结合：
 
-![image-20250910014846758](./README2.assets/image-20250910014846758.png)
+- 当前 passage
+- 检索到的相关 chunk
+- 章节摘要
+- document memory
 
-![image-20250910014856393](./README2.assets/image-20250910014856393.png)
+生成解释结果和引用信息。
 
-![image-20250910014906322](./README2.assets/image-20250910014906322.png)
+### 4. 历史记录与文档管理
 
-### 4.历史记录管理
+- 单文档摘要历史
+- 多文档分析历史
+- AI 阅读记录
+- 文件列表、筛选、预览
 
-完整记录单 / 多文档摘要、AI 会话历史；支持按时间 / 关键词 / 文件类型检索；支持结果复制 / 下载（Markdown 格式）
+旧历史页面和接口保持可用。
 
-![image-20250910015551795](./README2.assets/image-20250910015551795.png)
+## 当前后端核心架构
 
-![image-20250910015604625](./README2.assets/image-20250910015604625.png)
+### Document Ingestion / Parsing Layer
 
-![image-20250910015620937](./README2.assets/image-20250910015620937.png)
+核心类：
 
-![image-20250910015639116](./README2.assets/image-20250910015639116.png)
+- [DocumentIngestionService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/DocumentIngestionService.java)
+- [DocumentParseOrchestrator](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/DocumentParseOrchestrator.java)
+- [DocumentStructureBuilder](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/DocumentStructureBuilder.java)
+- [ChunkingStrategy](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/ChunkingStrategy.java)
 
-### 5.文档管理
+职责：
 
-多格式文档批量上传 / 筛选 / 预览；腾讯云存储保障文件安全；关联摘要生成 / AI 阅读功能入口
+- 文件上传
+- COS 存储
+- Moonshot/Kimi 正文抽取
+- 文本清洗
+- section 识别
+- chunk 切分
+- offset / pageNo 近似映射
 
-![image-20250910015752382](./README2.assets/image-20250910015752382.png)
+### Long Document Understanding Layer
 
-### 6.大模型管理
+核心类：
 
-支持多模型切换（DeepSeek/Qwen/Kimi 等）；自定义模型参数（temperature/top_p/max_tokens）；监控 Token 使用情况
+- [LongDocumentSummaryWorkflowService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/LongDocumentSummaryWorkflowService.java)
+- [StructuredJsonOutputService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/StructuredJsonOutputService.java)
+- [ChatPromptFactory](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/ChatPromptFactory.java)
 
-![image-20250910015806866](./README2.assets/image-20250910015806866.png)
+职责：
 
-![image-20250910015820633](./README2.assets/image-20250910015820633.png)
+- chunk summary
+- section summary
+- document memory
+- abstract / outline / mindmap 独立生成
+- summary rewrite
+- JSON parse / repair
+- job 状态记录
 
-![image-20250910015832493](./README2.assets/image-20250910015832493.png)
+### Multi-Document Analysis Layer
 
-## 🖥️ 部署指南
+核心类：
+
+- [MultiFileAnalysisWorkflowService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/MultiFileAnalysisWorkflowService.java)
+
+职责：
+
+- DocumentProfile 读取
+- 维度推荐
+- 多文档 comparison section 生成
+- 最终 Markdown 报告生成
+- 新旧存储兼容
+
+### Reading Assistant Layer
+
+核心类：
+
+- [AiReadWorkflowService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/AiReadWorkflowService.java)
+- [ReadingAssistantService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/ReadingAssistantService.java)
+- [RetrievalService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/RetrievalService.java)
+- [CitationAssembler](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/CitationAssembler.java)
+
+职责：
+
+- retrieval-based QA
+- citation 组装
+- passage explanation
+- 章节 / 主题 / 实体导航支持
+
+## 数据表
+
+旧表仍然保留，新增的长文档相关表见：
+
+- [AbstractGPT-backend/sql/long_document_upgrade.sql](./AbstractGPT-backend/sql/long_document_upgrade.sql)
+
+新增表包括：
+
+- `parsed_document`
+- `document_section`
+- `document_chunk`
+- `chunk_summary`
+- `section_summary`
+- `document_memory`
+- `summary_job`
+- `multi_doc_analysis_task`
+- `multi_doc_analysis_task_file`
+
+## 部署说明
 
 ### 环境要求
 
 - JDK 17+
-- MySQL 8.0+
+- Maven 3.9+
+- MySQL 8+
 - Node.js 16+
-- 阿里云/腾讯云API密钥
 
-### 后端部署
+### 后端启动
 
-1. **环境准备**
+1. 初始化数据库
 
-- 安装 JDK 17 及以上版本
-- 安装 Maven 3.6 及以上版本
-- 配置好数据库（如 MySQL），并导入 `sql/create_table.sql` 初始化表结构
+执行：
 
-2. **修改配置**
+- `AbstractGPT-backend/sql/create_table.sql`
+- `AbstractGPT-backend/sql/long_document_upgrade.sql`
 
-编辑 `src/main/resources/application.yml`，根据实际情况填写数据库连接、端口、阿里云、腾讯云秘钥等信息
+2. 配置环境变量或 `application.yml`
 
-3.**构建并运行项目**
+至少需要关注：
 
-在项目根目录下执行：
+- `DB_URL`
+- `DB_USERNAME`
+- `DB_PASSWORD`
+- `COS_ACCESS_KEY`
+- `COS_SECRET_KEY`
+- `COS_REGION`
+- `COS_BUCKET`
+- `APP_DEFAULT_SUMMARY_MODEL`
+- `APP_DEFAULT_CHAT_MODEL`
+- `APP_DEFAULT_ANALYSIS_MODEL`
 
-`./mvnw clean package`
+说明：
 
-构建完成后，运行：
+- 默认端口：`8101`
+- 默认 context-path：`/api`
 
-`java -jar target/*.jar`（默认端口为 8080，可在配置文件中修改）。
+3. 启动后端
 
-4. **验证服务**
-
-访问 `http://localhost:8080`，确认服务启动成功。
-
-### 前端部署
-
-1. 安装依赖
-    ```bash
-    pnpm install
-    # 或
-    npm install
-    ```
-2. 配置环境变量（如有 .env 文件需求，可参考 .env.example）
-    ```bash
-    cp .env.example .env
-    # 根据实际情况修改 .env
-    ```
-3. 启动开发服务器
-    ```bash
-    pnpm dev
-    # 或
-    npm run dev
-    ```
-4. 构建生产环境
-    ```bash
-    pnpm build
-    # 或
-    npm run build
-    ```
-5. 部署 dist 目录到 Web 服务器（如 Nginx、静态托管平台等）
-
-## 📂 项目结构
-
-### 前端
+在 `AbstractGPT-backend` 目录执行：
 
 ```bash
-AbstractGPT-frontend/
-├── ...工程配置文件（略）
-├── config/
-│   └── ...（略）
-├── public/
-│   └── ...（略）
-├── src/
-│   ├── components/
-│   │   ├── Footer/
-│   │   ├── HeaderDropdown/
-│   │   └── RightContent/
-│   ├── locales/
-│   │   └── ...（多语言，略）
-│   ├── pages/
-│   │   ├── Welcome.tsx           # 欢迎页
-│   │   ├── Admin.tsx             # 管理后台
-│   │   ├── abstract-record/      # 摘要记录列表
-│   │   ├── abstract-record-details/ # 摘要详情
-│   │   ├── multi-abstract-record-details/ # 多文档摘要详情
-│   │   ├── multi-analysis/       # 多文档分析
-│   │   ├── multi-analysis-result/# 多文档分析结果
-│   │   ├── advanced-analysis/    # 高级分析
-│   │   ├── GenAI/                # AI 生成相关
-│   │   ├── filelist/             # 文件列表
-│   │   ├── fileupload/           # 文件上传
-│   │   ├── result/               # 摘要结果展示
-│   │   ├── user/                 # 用户中心
-│   │   └── ...（其他页面略）
-│   └── services/
-│       ├── AbstractGPT/          # 摘要相关接口
-│       ├── ...（其他服务略）
-├── tests/
-│   └── ...（略）
-├── types/
-│   └── ...（略）
-└── cache/
-    └── ...（略）
+./mvnw clean package
+java -jar target/AbstractGPT-backend-0.0.1-SNAPSHOT.jar
 ```
 
-
-
-### **后端**
+或使用 Dockerfile：
 
 ```bash
-AbstractGPT-backend/
-├── .gitignore
-├── Dockerfile
-├── fileContentFromKimi.json
-├── mvnw / mvnw.cmd
-├── pom.xml
-├── README.md
-├── doc/
-│   └── swagger.png
-├── sql/
-│   ├── create_table.sql
-│   └── post_es_mapping.json
-├── src/
-│   ├── main/
-│   │   ├── java/
-│   │   │   └── com/yupi/springbootinit/
-│   │   │       ├── MainApplication.java
-│   │   │       ├── annotation/         # 注解
-│   │   │       ├── aop/                # AOP拦截器
-│   │   │       ├── common/             # 通用响应、请求等
-│   │   │       ├── config/             # 配置类
-│   │   │       ├── constant/           # 常量
-│   │   │       ├── controller/         # 控制器
-│   │   │       ├── esdao/              # ES相关
-│   │   │       ├── exception/          # 异常处理
-│   │   │       ├── generate/           # 生成相关
-│   │   │       ├── job/                # 定时任务
-│   │   │       ├── manager/            # 管理类
-│   │   │       ├── mapper/             # MyBatis映射
-│   │   │       ├── model/              # 实体类
-│   │   │       ├── service/            # 业务服务
-│   │   │       └── utils/              # 工具类
-│   │   └── resources/
-│   │       ├── application.yml / application-prod.yml / application-test.yml
-│   │       ├── banner.txt
-│   │       ├── mapper/                 # MyBatis XML
-│   │       ├── META-INF/
-│   │       ├── templates/              # 代码模板
-│   │       └── 其他资源文件
-│   └── test/
-│       └── java/
-│           └── com/yupi/springbootinit/
-│               ├── MainApplicationTests.java
-│               ├── manager/
-│               ├── mapper/
-│               ├── service/
-│               └── utils/
+docker build -t abstractgpt-backend ./AbstractGPT-backend
+docker run --rm -p 8101:8101 abstractgpt-backend
 ```
 
+### 前端启动
+
+在 `AbstractGPT-frontend` 目录执行：
+
+```bash
+pnpm install
+pnpm dev
+```
+
+或：
+
+```bash
+npm install
+npm run dev
+```
+
+## 项目结构
+
+```bash
+llm4genAbstract/
+├── AbstractGPT-frontend/
+├── AbstractGPT-backend/
+│   ├── sql/
+│   │   ├── create_table.sql
+│   │   └── long_document_upgrade.sql
+│   └── src/main/java/com/yupi/springbootinit/
+│       ├── controller/
+│       ├── mapper/
+│       ├── model/
+│       ├── service/
+│       └── service/chat/
+│           ├── adapter/
+│           ├── longdoc/
+│           ├── AiReadWorkflowService.java
+│           ├── ChunkingStrategy.java
+│           ├── CitationAssembler.java
+│           ├── DocumentIngestionService.java
+│           ├── DocumentParseOrchestrator.java
+│           ├── DocumentStructureBuilder.java
+│           ├── LongDocumentSummaryWorkflowService.java
+│           ├── MultiFileAnalysisWorkflowService.java
+│           ├── ReadingAssistantService.java
+│           ├── RetrievalService.java
+│           ├── StructuredJsonOutputService.java
+│           └── SummaryWorkflowService.java
+└── README.md
+```
+
+## 测试
+
+当前补充了部分核心测试：
+
+- [SummaryResponseParserTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/SummaryResponseParserTest.java)
+- [ModelResolverTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/ModelResolverTest.java)
+- [AiReadWorkflowServiceTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/AiReadWorkflowServiceTest.java)
+- [DocumentStructureBuilderTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/DocumentStructureBuilderTest.java)
+- [ChunkingStrategyTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/ChunkingStrategyTest.java)
+
+建议在本地有 JDK 17 的环境里执行：
+
+```bash
+cd AbstractGPT-backend
+./mvnw test
+```
+
+## 当前边界
+
+这次重构重点解决的是“主链路从 demo 风格走向可扩展的长文档 workflow”，但仍有边界：
+
+- 结构化解析目前是基于抽取后纯文本的规则式 section / chunk 解析，不是版面级 PDF parser
+- 检索当前主要是轻量 keyword-style retrieval，还不是完整向量检索 + rerank
+- `pageNo` 当前是近似映射，不是 PDF 原生页码定位
+- 旧的 `SummaryResponseParser` 和 `@@@@@@` 兼容逻辑仍保留在仓库里，但已不再是主链路核心协议
+
+## 截图
+
+项目截图仍可参考 `README.assets/` 中的页面效果，前端页面与交互入口基本保持不变，后端主链路已升级为新的实现。

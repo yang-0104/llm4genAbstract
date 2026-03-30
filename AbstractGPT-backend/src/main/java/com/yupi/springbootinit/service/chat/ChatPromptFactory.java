@@ -107,6 +107,22 @@ public class ChatPromptFactory {
             "\n" +
             "- **Shi Shuo**和**Liu Jing**突出**实际项目落地能力**，**Xu Zhihong**的成果更偏向**理论验证型**。";
 
+    private static final String CHUNK_SUMMARY_SCHEMA = "{\"shortSummary\":\"...\",\"keywords\":[\"...\"],\"entities\":[\"...\"],\"facts\":[\"...\"],\"sourceReference\":{\"section\":\"...\",\"pageNo\":1,\"startOffset\":0,\"endOffset\":120,\"chunkIndex\":0}}";
+
+    private static final String SECTION_SUMMARY_SCHEMA = "{\"sectionSummary\":\"...\",\"sectionOutline\":[\"...\"],\"sectionKeywords\":[\"...\"],\"sectionEntities\":[\"...\"]}";
+
+    private static final String DOCUMENT_MEMORY_SCHEMA = "{\"shortSummary\":\"...\",\"longSummary\":\"...\",\"globalOutline\":[\"...\"],\"themes\":[\"...\"],\"entityCards\":[{\"name\":\"...\",\"type\":\"...\",\"summary\":\"...\"}],\"timeline\":[{\"time\":\"...\",\"event\":\"...\"}],\"relationGraph\":[{\"source\":\"...\",\"target\":\"...\",\"relation\":\"...\"}]}";
+
+    private static final String MARKDOWN_SCHEMA = "{\"markdown\":\"...\"}";
+
+    private static final String MINDMAP_SCHEMA = "{\"id\":\"文档标题\",\"children\":[{\"id\":\"一级主题\",\"children\":[{\"id\":\"要点\"}]}]}";
+
+    private static final String DIMENSION_SCHEMA = "{\"dimensions\":[{\"id\":\"theme\",\"title\":\"研究主题与目标\",\"description\":\"比较主题、目标与问题定义\"}]}";
+
+    private static final String READING_QA_SCHEMA = "{\"answer\":\"...\",\"citations\":[{\"chunkId\":1,\"quote\":\"...\",\"reason\":\"...\"}]}";
+
+    private static final String PASSAGE_EXPLANATION_SCHEMA = "{\"explanation\":\"...\",\"citations\":[{\"chunkId\":1,\"quote\":\"...\",\"reason\":\"...\"}]}";
+
     public List<Message> buildFileSummaryMessages(String title, String fileContent, Integer wordCount) {
         List<Message> messages = new ArrayList<>();
         messages.add(QwenAI.createMessage(Role.SYSTEM, SUMMARY_SYSTEM_PROMPT));
@@ -172,6 +188,204 @@ public class ChatPromptFactory {
 
     public String buildAdjustmentRequirement() {
         return ADJUSTMENT_REQUIREMENT + QwenAI.format;
+    }
+
+    public List<Message> buildChunkSummaryMessages(String title,
+                                                   String sectionHeading,
+                                                   String chunkText,
+                                                   Integer chunkIndex,
+                                                   Integer pageNo,
+                                                   Integer startOffset,
+                                                   Integer endOffset) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名长文档分析助手。请只输出合法 JSON，用于后续程序聚合，不要输出解释。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "文档标题：" + StringUtils.defaultIfBlank(title, "未命名文档") +
+                        "\n章节：" + StringUtils.defaultIfBlank(sectionHeading, "正文") +
+                        "\nchunkIndex：" + chunkIndex +
+                        "\npageNo：" + pageNo +
+                        "\nstartOffset：" + startOffset +
+                        "\nendOffset：" + endOffset +
+                        "\n请总结下面这个文档片段，提炼关键事实、关键词、实体，并保留来源位置信息。\n片段内容：\n" + chunkText +
+                        "\n输出 schema：" + CHUNK_SUMMARY_SCHEMA));
+        return messages;
+    }
+
+    public List<Message> buildSectionSummaryMessages(String title,
+                                                     String sectionHeading,
+                                                     String chunkSummariesJson) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名长文档结构分析助手。请根据多个 chunk 摘要聚合出章节摘要，只能输出 JSON。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "文档标题：" + StringUtils.defaultIfBlank(title, "未命名文档") +
+                        "\n章节标题：" + StringUtils.defaultIfBlank(sectionHeading, "正文") +
+                        "\n下面是该章节下多个 chunk 的结构化摘要 JSON，请聚合成章节摘要、章节大纲、章节关键词与实体。\nchunkSummaries=" + chunkSummariesJson +
+                        "\n输出 schema：" + SECTION_SUMMARY_SCHEMA));
+        return messages;
+    }
+
+    public List<Message> buildDocumentMemoryMessages(String title, String sectionSummariesJson) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名长文档理解助手。请根据章节摘要构建文档级 memory，只能输出 JSON。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "文档标题：" + StringUtils.defaultIfBlank(title, "未命名文档") +
+                        "\n下面是各章节结构化摘要 JSON，请生成文档级 short_summary、long_summary、global_outline、themes、entity_cards、timeline、relation_graph。\nsectionSummaries=" + sectionSummariesJson +
+                        "\n输出 schema：" + DOCUMENT_MEMORY_SCHEMA));
+        return messages;
+    }
+
+    public List<Message> buildDocumentAbstractMessages(String title, String memoryJson, Integer wordCount) {
+        int safeWordCount = wordCount == null || wordCount <= 0 ? 300 : wordCount;
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名摘要写作助手。基于文档 memory 生成面向用户展示的 Markdown 摘要，只能输出 JSON。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "文档标题：" + StringUtils.defaultIfBlank(title, "未命名文档") +
+                        "\n目标摘要字数：" + safeWordCount +
+                        "\n请根据下面的 document memory 生成中文 Markdown 摘要，要求包含标题、摘要、关键词三个部分。\ndocumentMemory=" + memoryJson +
+                        "\n输出 schema：" + MARKDOWN_SCHEMA));
+        return messages;
+    }
+
+    public List<Message> buildOutlineMessages(String title, String memoryJson) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名文档大纲生成助手。请根据 document memory 生成 Markdown 大纲，只能输出 JSON。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "文档标题：" + StringUtils.defaultIfBlank(title, "未命名文档") +
+                        "\n请根据下面的 document memory 输出 Markdown 大纲。\ndocumentMemory=" + memoryJson +
+                        "\n输出 schema：" + MARKDOWN_SCHEMA));
+        return messages;
+    }
+
+    public List<Message> buildMindMapMessages(String title, String memoryJson) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名思维导图生成助手。请输出给前端直接 JSON.parse 使用的树形 JSON，不要输出代码块。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "文档标题：" + StringUtils.defaultIfBlank(title, "未命名文档") +
+                        "\n请根据下面的 document memory 生成中文思维导图树形数据，字段只允许 id 和 children。\ndocumentMemory=" + memoryJson +
+                        "\n输出 schema：" + MINDMAP_SCHEMA));
+        return messages;
+    }
+
+    public List<Message> buildSummaryRewriteMessages(String title,
+                                                     String memoryJson,
+                                                     String currentSummary,
+                                                     String currentOutline,
+                                                     String currentMindMap,
+                                                     String instruction) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名摘要改写助手。请基于已有摘要和文档 memory 做重写，不要重新阅读全文。只输出合法 JSON。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "文档标题：" + StringUtils.defaultIfBlank(title, "未命名文档") +
+                        "\n用户改写要求：" + instruction +
+                        "\n现有摘要：" + currentSummary +
+                        "\n现有大纲：" + currentOutline +
+                        "\n现有思维导图：" + currentMindMap +
+                        "\n文档 memory：" + memoryJson +
+                        "\n请输出新的摘要、Markdown 大纲和思维导图树形数据，schema={\"summary\":" + MARKDOWN_SCHEMA + ",\"outline\":" + MARKDOWN_SCHEMA + ",\"mindmap\":" + MINDMAP_SCHEMA + "}"));
+        return messages;
+    }
+
+    public List<Message> buildDimensionProposalMessages(List<String> documentProfilesJson) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名多文档分析助手。输入是多篇文档的结构化 profile，请输出推荐分析维度 JSON。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "下面是多篇文档的 profile JSON，请给出适合横向比较的维度。\ndocumentProfiles=" + documentProfilesJson +
+                        "\n输出 schema：" + DIMENSION_SCHEMA));
+        return messages;
+    }
+
+    public List<Message> buildDimensionComparisonMessages(List<String> documentProfilesJson, List<GenAbstractForMultiFileItemVO> items) {
+        StringBuilder selected = new StringBuilder();
+        for (GenAbstractForMultiFileItemVO item : items) {
+            selected.append("- ").append(StringUtils.defaultString(item.getTitle()))
+                    .append("：").append(StringUtils.defaultString(item.getDescription()))
+                    .append("\n");
+        }
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名多文档比较报告生成助手。输入是多个文档 profile，请先分析相同点、差异点、冲突点，再输出 Markdown 报告。只输出 JSON。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "多文档 profile JSON=" + documentProfilesJson +
+                        "\n用户选择的比较维度：\n" + selected +
+                        "\n请生成 overview、perDimensionSections、similarities、differences、conflicts、conclusion 和 finalMarkdown。" +
+                        "schema={\"overview\":\"...\",\"perDimensionSections\":[{\"dimensionId\":\"...\",\"title\":\"...\",\"content\":\"...\"}],\"similarities\":[\"...\"],\"differences\":[\"...\"],\"conflicts\":[\"...\"],\"conclusion\":\"...\",\"finalMarkdown\":\"...\"}"));
+        return messages;
+    }
+
+    public List<Message> buildReadingQaMessages(String title,
+                                                String question,
+                                                String memoryJson,
+                                                String sectionSummariesJson,
+                                                String retrievedChunksJson) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名带引用的阅读问答助手。请只基于给定检索结果回答，并输出 JSON。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "文档标题：" + StringUtils.defaultIfBlank(title, "未命名文档") +
+                        "\n问题：" + question +
+                        "\ndocumentMemory=" + memoryJson +
+                        "\nsectionSummaries=" + sectionSummariesJson +
+                        "\nretrievedChunks=" + retrievedChunksJson +
+                        "\n输出 schema：" + READING_QA_SCHEMA));
+        return messages;
+    }
+
+    public List<Message> buildPassageExplanationMessages(String title,
+                                                         String passage,
+                                                         String memoryJson,
+                                                         String sectionSummariesJson,
+                                                         String retrievedChunksJson) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(QwenAI.createMessage(Role.SYSTEM,
+                "你是一名学术阅读解释助手。请结合局部段落、相邻上下文和文档 memory 做解释，只输出 JSON。"));
+        messages.add(QwenAI.createMessage(Role.USER,
+                "文档标题：" + StringUtils.defaultIfBlank(title, "未命名文档") +
+                        "\n待解释段落：" + passage +
+                        "\ndocumentMemory=" + memoryJson +
+                        "\nsectionSummaries=" + sectionSummariesJson +
+                        "\nretrievedChunks=" + retrievedChunksJson +
+                        "\n输出 schema：" + PASSAGE_EXPLANATION_SCHEMA));
+        return messages;
+    }
+
+    public String getChunkSummarySchema() {
+        return CHUNK_SUMMARY_SCHEMA;
+    }
+
+    public String getSectionSummarySchema() {
+        return SECTION_SUMMARY_SCHEMA;
+    }
+
+    public String getDocumentMemorySchema() {
+        return DOCUMENT_MEMORY_SCHEMA;
+    }
+
+    public String getMarkdownSchema() {
+        return MARKDOWN_SCHEMA;
+    }
+
+    public String getMindmapSchema() {
+        return MINDMAP_SCHEMA;
+    }
+
+    public String getDimensionSchema() {
+        return DIMENSION_SCHEMA;
+    }
+
+    public String getReadingQaSchema() {
+        return READING_QA_SCHEMA;
+    }
+
+    public String getPassageExplanationSchema() {
+        return PASSAGE_EXPLANATION_SCHEMA;
     }
 
     private String buildSummaryRequirement(String title, Integer wordCount) {

@@ -1,21 +1,21 @@
 package com.yupi.springbootinit.service.chat;
 
-import com.alibaba.dashscope.aigc.generation.GenerationResult;
-import com.alibaba.dashscope.common.Message;
-import com.alibaba.dashscope.common.Role;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yupi.springbootinit.common.ErrorCode;
 import com.yupi.springbootinit.config.CosClientConfig;
 import com.yupi.springbootinit.exception.BusinessException;
 import com.yupi.springbootinit.model.entity.AiReadRecord;
 import com.yupi.springbootinit.model.entity.ArticleFile;
+import com.yupi.springbootinit.model.entity.DocumentMemory;
 import com.yupi.springbootinit.model.entity.User;
 import com.yupi.springbootinit.model.vo.AiReadMessageVO;
 import com.yupi.springbootinit.model.vo.AiReadRecordVO;
 import com.yupi.springbootinit.model.vo.ChatResponseVO;
+import com.yupi.springbootinit.model.vo.SectionNavVO;
 import com.yupi.springbootinit.service.AiReadRecordService;
 import com.yupi.springbootinit.service.ArticleFileService;
-import com.yupi.springbootinit.service.chat.adapter.QwenChatGateway;
+import com.yupi.springbootinit.service.chat.longdoc.model.DocumentProfile;
+import com.yupi.springbootinit.service.chat.longdoc.model.ParsedDocumentSnapshot;
 import com.yupi.springbootinit.service.chat.model.UploadedArticle;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -42,16 +42,10 @@ public class AiReadWorkflowService {
     private DocumentIngestionService documentIngestionService;
 
     @Resource
-    private ConversationSessionService conversationSessionService;
+    private LongDocumentSummaryWorkflowService longDocumentSummaryWorkflowService;
 
     @Resource
-    private ChatPromptFactory chatPromptFactory;
-
-    @Resource
-    private QwenChatGateway qwenChatGateway;
-
-    @Resource
-    private ModelResolver modelResolver;
+    private ReadingAssistantService readingAssistantService;
 
     @Transactional(rollbackFor = Exception.class)
     public AiReadRecordVO startAdvancedAnalysis(MultipartFile multipartFile, User user) throws IOException {
@@ -59,10 +53,14 @@ public class AiReadWorkflowService {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "文件不能为空");
         }
         UploadedArticle uploadedArticle = documentIngestionService.ingestUploadedFile(multipartFile, user.getId());
+        DocumentProfile profile = longDocumentSummaryWorkflowService.ensureDocumentProfileForFile(
+                uploadedArticle.getArticleFile().getId(),
+                uploadedArticle.getTitle(),
+                uploadedArticle.getFileContent()
+        );
         String sessionId = UUID.randomUUID().toString();
         saveSessionAnchor(uploadedArticle.getArticleFile().getId(), user.getId(), sessionId);
-        conversationSessionService.put(sessionId, chatPromptFactory.buildAiReadMessages(uploadedArticle.getFileContent()));
-        return buildAiReadRecordVO(uploadedArticle.getArticleFile(), sessionId, new ArrayList<>(), null);
+        return buildAiReadRecordVO(uploadedArticle.getArticleFile(), sessionId, new ArrayList<>(), null, profile);
     }
 
     @Transactional(readOnly = true)
@@ -77,6 +75,11 @@ public class AiReadWorkflowService {
         if (!articleFile.getUserId().equals(user.getId())) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
+        DocumentProfile profile = longDocumentSummaryWorkflowService.ensureDocumentProfileForFile(
+                fileId,
+                articleFile.getName(),
+                documentIngestionService.loadFileContent(articleFile)
+        );
 
         List<AiReadRecord> sessionRecords = aiReadRecordService.list(
                 new QueryWrapper<AiReadRecord>()
@@ -90,10 +93,8 @@ public class AiReadWorkflowService {
         } else {
             sessionId = sessionRecords.get(0).getSession_id();
         }
-
-        List<Message> messages = getOrRestoreAiReadSession(sessionId);
         List<AiReadMessageVO> messageVOList = toMessageVOs(loadSessionRecords(sessionId));
-        return buildAiReadRecordVO(articleFile, sessionId, messageVOList, sessionRecords.isEmpty() ? null : sessionRecords.get(0));
+        return buildAiReadRecordVO(articleFile, sessionId, messageVOList, sessionRecords.isEmpty() ? null : sessionRecords.get(0), profile);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -108,31 +109,55 @@ public class AiReadWorkflowService {
         if (records.isEmpty()) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "找不到会话");
         }
-
         AiReadRecord anchor = records.get(0);
         if (!anchor.getUserId().equals(user.getId())) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
-
-        List<Message> messages = getOrRestoreAiReadSession(sessionId);
-        messages.add(com.yupi.springbootinit.manager.QwenAI.createMessage(Role.USER, message));
-
-        GenerationResult generationResult = qwenChatGateway.generate(
-                messages,
-                modelResolver.resolveChatModel(null),
-                false
+        ArticleFile articleFile = articleFileService.getById(anchor.getFileId());
+        if (articleFile == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "文件不存在");
+        }
+        ReadingAssistantService.ReadingAnswerResult answerResult = readingAssistantService.answerQuestion(
+                articleFile.getId(),
+                articleFile.getName(),
+                documentIngestionService.loadFileContent(articleFile),
+                message
         );
-
-        String answer = generationResult.getOutput().getChoices().get(0).getMessage().getContent();
-        messages.add(generationResult.getOutput().getChoices().get(0).getMessage());
-        conversationSessionService.put(sessionId, messages);
-
-        persistDialogue(anchor, message, answer);
+        persistDialogue(anchor, message, answerResult.getAnswer());
 
         ChatResponseVO responseVO = new ChatResponseVO();
         responseVO.setSessionId(sessionId);
-        responseVO.setGenReasonContent(generationResult.getOutput().getChoices().get(0).getMessage().getReasoningContent());
-        responseVO.setGenText(answer);
+        responseVO.setGenReasonContent(answerResult.getReasoningContent());
+        responseVO.setGenText(answerResult.getAnswer());
+        responseVO.setCitations(answerResult.getCitations());
+        return responseVO;
+    }
+
+    @Transactional(readOnly = true)
+    public ChatResponseVO explainPassage(Long fileId, String passage, User user) {
+        if (fileId == null || fileId <= 0) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "文件不能为空");
+        }
+        if (StringUtils.isBlank(passage)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "选中文本不能为空");
+        }
+        ArticleFile articleFile = articleFileService.getById(fileId);
+        if (articleFile == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "文件不存在");
+        }
+        if (!articleFile.getUserId().equals(user.getId())) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
+        }
+        ReadingAssistantService.ReadingAnswerResult answerResult = readingAssistantService.explainPassage(
+                fileId,
+                articleFile.getName(),
+                documentIngestionService.loadFileContent(articleFile),
+                passage
+        );
+        ChatResponseVO responseVO = new ChatResponseVO();
+        responseVO.setGenText(answerResult.getAnswer());
+        responseVO.setGenReasonContent(answerResult.getReasoningContent());
+        responseVO.setCitations(answerResult.getCitations());
         return responseVO;
     }
 
@@ -162,40 +187,6 @@ public class AiReadWorkflowService {
         aiReadRecordService.save(aiRecord);
     }
 
-    private List<Message> getOrRestoreAiReadSession(String sessionId) {
-        if (StringUtils.isBlank(sessionId)) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "会话不能为空");
-        }
-        return conversationSessionService.get(sessionId).orElseGet(() -> {
-            List<Message> restored = restoreAiReadMessages(sessionId);
-            conversationSessionService.put(sessionId, restored);
-            return restored;
-        });
-    }
-
-    private List<Message> restoreAiReadMessages(String sessionId) {
-        List<AiReadRecord> records = loadSessionRecords(sessionId);
-        if (records.isEmpty()) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "找不到会话");
-        }
-
-        AiReadRecord anchor = records.get(0);
-        ArticleFile articleFile = articleFileService.getById(anchor.getFileId());
-        if (articleFile == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "文件不存在");
-        }
-
-        List<Message> messages = new ArrayList<>(chatPromptFactory.buildAiReadMessages(documentIngestionService.loadFileContent(articleFile)));
-        for (AiReadRecord record : records) {
-            if (StringUtils.isBlank(record.getStatus()) || StringUtils.isBlank(record.getMessage())) {
-                continue;
-            }
-            Role role = "ai".equalsIgnoreCase(record.getStatus()) ? Role.ASSISTANT : Role.USER;
-            messages.add(com.yupi.springbootinit.manager.QwenAI.createMessage(role, record.getMessage()));
-        }
-        return messages;
-    }
-
     private List<AiReadRecord> loadSessionRecords(String sessionId) {
         return aiReadRecordService.list(
                 new QueryWrapper<AiReadRecord>()
@@ -220,15 +211,34 @@ public class AiReadWorkflowService {
     private AiReadRecordVO buildAiReadRecordVO(ArticleFile articleFile,
                                                String sessionId,
                                                List<AiReadMessageVO> messageVOList,
-                                               AiReadRecord anchor) {
+                                               AiReadRecord anchor,
+                                               DocumentProfile profile) {
+        ParsedDocumentSnapshot snapshot = longDocumentSummaryWorkflowService.loadParsedDocumentByFileId(articleFile.getId());
+        DocumentMemory memory = longDocumentSummaryWorkflowService.getCompletedDocumentMemory(snapshot.getDocument().getId());
+
         AiReadRecordVO responseVO = new AiReadRecordVO();
         responseVO.setSessionId(sessionId);
         responseVO.setFileTitle(articleFile.getName());
         responseVO.setFileUrl(CosClientConfig.cosHost + articleFile.getFileUrl() + CosClientConfig.filePreView);
         responseVO.setMessageNum(messageVOList.size());
         responseVO.setAiReadMessageVOList(messageVOList);
+        responseVO.setDocumentId(snapshot.getDocument().getId());
+        responseVO.setSections(snapshot.getSections().stream().map(sectionSlice -> {
+            SectionNavVO item = new SectionNavVO();
+            item.setSectionId(sectionSlice.getSection().getId());
+            item.setHeading(sectionSlice.getSection().getHeading());
+            item.setLevel(sectionSlice.getSection().getLevel());
+            item.setOrderNo(sectionSlice.getSection().getOrderNo());
+            item.setPageNo(sectionSlice.getSection().getPageNo());
+            return item;
+        }).collect(Collectors.toList()));
+        responseVO.setThemes(profile == null ? new ArrayList<>() : profile.getThemes());
+        responseVO.setEntities(profile == null ? new ArrayList<>() : profile.getEntities());
         if (anchor != null) {
             responseVO.setCreateTime(anchor.getCreateTime());
+        }
+        if (memory != null && anchor == null) {
+            responseVO.setCreateTime(memory.getCreateTime());
         }
         return responseVO;
     }
