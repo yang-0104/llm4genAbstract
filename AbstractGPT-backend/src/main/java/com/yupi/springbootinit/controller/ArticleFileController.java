@@ -1,13 +1,11 @@
 package com.yupi.springbootinit.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yupi.springbootinit.annotation.AuthCheck;
 import com.yupi.springbootinit.common.BaseResponse;
 import com.yupi.springbootinit.common.DeleteRequest;
 import com.yupi.springbootinit.common.ErrorCode;
 import com.yupi.springbootinit.common.ResultUtils;
-import com.yupi.springbootinit.config.CosClientConfig;
 import com.yupi.springbootinit.constant.UserConstant;
 import com.yupi.springbootinit.exception.BusinessException;
 import com.yupi.springbootinit.exception.ThrowUtils;
@@ -15,23 +13,18 @@ import com.yupi.springbootinit.model.dto.articleFile.ArticleFileAddRequest;
 import com.yupi.springbootinit.model.dto.articleFile.ArticleFileEditRequest;
 import com.yupi.springbootinit.model.dto.articleFile.ArticleFileQueryRequest;
 import com.yupi.springbootinit.model.dto.articleFile.ArticleFileUpdateRequest;
-import com.yupi.springbootinit.model.entity.AiReadRecord;
 import com.yupi.springbootinit.model.entity.ArticleFile;
 import com.yupi.springbootinit.model.entity.User;
-import com.yupi.springbootinit.model.vo.AiReadMessageVO;
 import com.yupi.springbootinit.model.vo.AiReadRecordVO;
 import com.yupi.springbootinit.model.vo.ArticleFileVO;
-import com.yupi.springbootinit.service.AiReadRecordService;
 import com.yupi.springbootinit.service.ArticleFileService;
 import com.yupi.springbootinit.service.UserService;
-import lombok.extern.slf4j.Slf4j;
+import com.yupi.springbootinit.service.chat.AiReadWorkflowService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
-import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * 文件接口
@@ -41,18 +34,16 @@ import java.util.stream.Collectors;
  */
 @RestController
 @RequestMapping("/article")
-@Slf4j
 public class ArticleFileController {
 
     @Resource
     private ArticleFileService articleFileService;
 
-
-    @Resource
-    private AiReadRecordService aiReadRecordService;
-
     @Resource
     private UserService userService;
+
+    @Resource
+    private AiReadWorkflowService aiReadWorkflowService;
 
     // region 增删改查
 
@@ -248,10 +239,6 @@ public class ArticleFileController {
         return ResultUtils.success(result);
     }
 
-    private String generateSessionId() {
-        return java.util.UUID.randomUUID().toString();
-    }
-
     /**
      * 进入AI阅读，返回aiReadRecordVO
      *
@@ -261,34 +248,7 @@ public class ArticleFileController {
      */
     @PostMapping("/enterAiRead")
     public BaseResponse<AiReadRecordVO> enterAiRead(Long fileId, HttpServletRequest request) {
-        // 查询ArticleFile表中id为fileId的记录
-        ArticleFile articleFile = articleFileService.getById(fileId);
-        String sessionId = null;
-        // 判断 aiReadRecord表是否存在
-        AiReadRecord record = aiReadRecordService.getOne(new QueryWrapper<AiReadRecord>().eq("fileId", fileId)
-                .last("LIMIT 1"));
-        if (record != null) { //已经存在ai阅读记录
-            sessionId = record.getSession_id();
-        } else {
-            // TODO: 2025/5/2 等摘要生成记录代码写完补全此部分
-            ;
-        }
-        AiReadRecordVO aiReadRecordVO = new AiReadRecordVO();
-        aiReadRecordVO.setFileUrl(CosClientConfig.cosHost + articleFile.getFileUrl()+CosClientConfig.filePreView);
-        aiReadRecordVO.setSessionId(sessionId);
-        List<AiReadRecord> aiReadRecords = aiReadRecordService.list(new QueryWrapper<AiReadRecord>().eq("session_id", sessionId).isNotNull("status"));
-        // 将aiReadRecords转换为List<AiReadMessageVO> aiReadMessageVOList
-        List<AiReadMessageVO> aiReadMessageVOList = aiReadRecords.stream().map(aiReadRecord -> {
-            AiReadMessageVO aiReadMessageVO = new AiReadMessageVO();
-            aiReadMessageVO.setId(aiReadRecord.getId());
-            aiReadMessageVO.setMessage(aiReadRecord.getMessage());
-            aiReadMessageVO.setStatus(aiReadRecord.getStatus());
-            return aiReadMessageVO;
-        }).collect(Collectors.toList());
-        aiReadRecordVO.setAiReadMessageVOList(aiReadMessageVOList);
-        return ResultUtils.success(aiReadRecordVO);
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(aiReadWorkflowService.openAiRead(fileId, loginUser));
     }
-
-
-    // todo:添加从摘要生成界面进入AI阅读的逻辑(等摘要生成记录部分完成)
 }

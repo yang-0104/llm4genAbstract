@@ -4,6 +4,7 @@ import com.aliyun.bailian20231229.Client;
 import com.aliyun.bailian20231229.models.GetPromptTemplateResponse;
 import com.aliyun.bailian20231229.models.GetPromptTemplateResponseBody;
 import com.aliyun.teaopenapi.models.Config;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
@@ -14,11 +15,12 @@ import java.util.Map;
  */
 
 @Service
+@Slf4j
 public class GenPrompt {
-    static String accessKeyId = "******";
-    static String accessKeySecret = "******";
-    static String wotkspaceId = "llm-gged5ely9bddw55o";
-    static String promptTemplateId = "2fa25812b2d24717a8fe65d075e7d4ea";
+    static String accessKeyId = System.getenv("BAILIAN_ACCESS_KEY_ID");
+    static String accessKeySecret = System.getenv("BAILIAN_ACCESS_KEY_SECRET");
+    static String wotkspaceId = System.getenv("BAILIAN_WORKSPACE_ID");
+    static String promptTemplateId = System.getenv("BAILIAN_PROMPT_TEMPLATE_ID");
 
     Config config = new Config().setAccessKeyId(accessKeyId).setAccessKeySecret(accessKeySecret).setEndpoint(
             "bailian.cn-beijing.aliyuncs.com");
@@ -40,10 +42,8 @@ public class GenPrompt {
             for (Map.Entry<String, String> entry : varsMap.entrySet()) {
                 content = content.replace(" + entry.getKey() + ", entry.getValue());
             }
-            // 模板Id
-            System.out.println(body.getPromptTemplateId());
-            // 模板内容
-            System.out.println(content);
+            log.info("Loaded Bailian prompt template: {}", body.getPromptTemplateId());
+            log.debug("Resolved Bailian prompt template content: {}", content);
         }
     }
 }

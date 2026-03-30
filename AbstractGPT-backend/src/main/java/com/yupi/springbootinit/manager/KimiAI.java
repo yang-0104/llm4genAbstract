@@ -4,19 +4,24 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.yupi.springbootinit.utils.KimiUtils.java_demo.*;
 import com.yupi.springbootinit.utils.KimiUtils.java_sdk.*;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
 
+@Slf4j
 public class KimiAI {
-    private static final String API_KEY = "sk-FpJqRgrrvQjMZWxOmN7PAA6X4hwoxuQTT29z5RR07XyBfeya";
+    private static final String API_KEY = System.getenv("MOONSHOT_API_KEY");
     private static final String MODEL = "moonshot-v1-32k";
 
 
 
 
     public static void main2(String[] args) {
+            if (API_KEY == null || API_KEY.isBlank()) {
+                throw new IllegalStateException("MOONSHOT_API_KEY is not configured");
+            }
 
             Client client = new Client(API_KEY);
 
@@ -43,22 +48,22 @@ public class KimiAI {
             // 4. 发起请求
             try {
                 ChatCompletionResponse response = client.ChatCompletion(new ChatCompletionRequest(
-                        "moonshot-v1-32k",
+                        MODEL,
                         messages,
                         500,
                         0.3f,
                         1
                 ));
                 for (ChatCompletionChoice choice : response.getChoices()) {
-                    System.out.println(choice.getMessage().getContent());
+                    log.info("Kimi content: {}", choice.getMessage().getContent());
                 }
             } catch (IOException e) {
-                e.printStackTrace();
+                log.error("Kimi chat completion failed", e);
             }
             // 4. 发起请求-流式输出
             try {
                 client.ChatCompletionStream(new ChatCompletionRequest(
-                        "moonshot-v1-32k",
+                        MODEL,
                         messages,
                         50,
                         0.3f,
@@ -71,21 +76,17 @@ public class KimiAI {
                             for (ChatCompletionStreamChoice choice : streamResponse.getChoices()) {
                                 String finishReason = choice.getFinishReason();
                                 if (finishReason != null) {
-                                    System.out.println("finish reason: " + finishReason);
+                                    log.info("Kimi finish reason: {}", finishReason);
                                     continue;
                                 }
-                                System.out.print(choice.getDelta().getContent());
+                                log.debug("Kimi stream chunk: {}", choice.getDelta().getContent());
                             }
                         },
-                        error -> {
-                            error.printStackTrace();
-                        },
-                        () -> {
-                            System.out.println("complete");
-                        }
+                        error -> log.error("Kimi stream failed", error),
+                        () -> log.info("Kimi stream complete")
                 );
             } catch (Exception e) {
-                e.printStackTrace();
+                log.error("Kimi streaming request failed", e);
             }
     }
 }

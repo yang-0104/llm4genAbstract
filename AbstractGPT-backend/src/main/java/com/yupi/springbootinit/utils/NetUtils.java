@@ -1,5 +1,7 @@
 package com.yupi.springbootinit.utils;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.net.InetAddress;
 import javax.servlet.http.HttpServletRequest;
 
@@ -9,6 +11,7 @@ import javax.servlet.http.HttpServletRequest;
  * 
  * 
  */
+@Slf4j
 public class NetUtils {
 
     /**
@@ -33,7 +36,7 @@ public class NetUtils {
                 try {
                     inet = InetAddress.getLocalHost();
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    log.warn("Failed to resolve localhost address", e);
                 }
                 if (inet != null) {
                     ip = inet.getHostAddress();

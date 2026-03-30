@@ -1,11 +1,5 @@
 package com.yupi.springbootinit.controller;
 
-import cn.hutool.core.io.resource.InputStreamResource;
-import cn.hutool.json.JSONObject;
-import cn.hutool.json.JSONUtil;
-import com.alibaba.dashscope.aigc.generation.GenerationResult;
-import com.alibaba.dashscope.exception.InputRequiredException;
-import com.alibaba.dashscope.exception.NoApiKeyException;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yupi.springbootinit.annotation.AuthCheck;
 import com.yupi.springbootinit.common.BaseResponse;
@@ -15,15 +9,12 @@ import com.yupi.springbootinit.common.ResultUtils;
 import com.yupi.springbootinit.constant.UserConstant;
 import com.yupi.springbootinit.exception.BusinessException;
 import com.yupi.springbootinit.exception.ThrowUtils;
-import com.yupi.springbootinit.manager.QwenAI;
 import com.yupi.springbootinit.model.dto.chart.*;
 import com.yupi.springbootinit.model.entity.Chart;
 import com.yupi.springbootinit.model.entity.User;
 import com.yupi.springbootinit.model.vo.AIResponseVO;
 import com.yupi.springbootinit.service.ChartService;
 import com.yupi.springbootinit.service.UserService;
-import com.yupi.springbootinit.utils.KimiUtils.java_sdk.MoonshotAiUtils;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
@@ -41,7 +32,6 @@ import java.io.IOException;
  */
 @RestController
 @RequestMapping("/chart")
-@Slf4j
 public class ChartController {
 
     @Resource
@@ -49,9 +39,6 @@ public class ChartController {
 
     @Resource
     private UserService userService;
-
-    @Resource
-    private QwenAI qwenAI;
 
     // region 增删改查
 
@@ -232,144 +219,16 @@ public class ChartController {
 
     @PostMapping("/gen/fromtext")
     public BaseResponse<AIResponseVO> genChartByAi(@RequestBody GenChartByAiFromTextRequest genChartByAiFromTextRequest, HttpServletRequest request) {
-
-        String mode = genChartByAiFromTextRequest.getMode();// 这部分还没开发，默认是生成摘要
-        Integer  wordCount = genChartByAiFromTextRequest.getWordCount();
-        String title = genChartByAiFromTextRequest.getTitle();
-        String content = genChartByAiFromTextRequest.getContent();
-        String model = genChartByAiFromTextRequest.getModel();
-        boolean isdeepSearch = genChartByAiFromTextRequest.isDeepSearch();
-        boolean isinternet = genChartByAiFromTextRequest.isInternet();
-
-        // todo:加登录校验
-
-        // 校验
-        ThrowUtils.throwIf(StringUtils.isBlank(content), ErrorCode.PARAMS_ERROR, "内容不能为空");
-        ThrowUtils.throwIf(StringUtils.isBlank(model), ErrorCode.PARAMS_ERROR, "模型不能为空");
-
-        if (model.equals("Deepseek") && isdeepSearch) {
-            model = "deepseek-r1";
-        } else if (model.equals("Deepseek") && !isdeepSearch) {
-            model = "deepseek-v3";
-        }
-
-        // 调用AI（非KIMI）
-        GenerationResult generationResult;
-        try {
-            generationResult = qwenAI.callWithMessage(mode, wordCount, content, title, model, isinternet);
-        } catch (NoApiKeyException e) {
-            throw new RuntimeException(e);
-        } catch (InputRequiredException e) {
-            throw new RuntimeException(e);
-        }
-
-        //KIMI 待开发 todo
-
-        // 拆分generationResult(仅针对deepseekv3)
-        String answear = "null";
-        String reasoning_content = "null"; // 深度思考内容
-        answear = generationResult.getOutput().getChoices().get(0).getMessage().getContent();
-        reasoning_content= generationResult.getOutput().getChoices().get(0).getMessage().getReasoningContent();
-        System.out.println(reasoning_content+answear);
-        
-        //4.对返回结果进行拆分 todo:最好改方法
-        String[] splits = answear.split("【【【【【");
-        if (splits.length < 3) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "生成错误");
-        }
-        AIResponseVO aiResponseVO = new AIResponseVO();
-        String resultText = splits[1].trim();
-        String code = splits[2].trim();
-        // 将code转换为json
-
-        
-        // 插入数据库 todo
-
-
-        // 响应
-        aiResponseVO.setGenReasonContent(reasoning_content);
-        aiResponseVO.setGenText(resultText);
-        aiResponseVO.setGenCode(code);
-        aiResponseVO.setChartId(123456789L); // TODO: 2025/4/7 需要改 
-        return ResultUtils.success(aiResponseVO);
+        ThrowUtils.throwIf(genChartByAiFromTextRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(StringUtils.isBlank(genChartByAiFromTextRequest.getContent()), ErrorCode.PARAMS_ERROR, "内容不能为空");
+        throw new BusinessException(ErrorCode.OPERATION_ERROR, "图表 AI 生成功能正在重构中，暂未开放");
     }
 
     @PostMapping("/gen/fromfile")
     // todo:做多文件传输
     public BaseResponse<AIResponseVO> genChartByAi(@RequestPart("file") MultipartFile multipartFile, GenChartByAiFromFileRequest genChartByAiFromFileRequest, HttpServletRequest request) throws IOException {
-
-        String title = "";
-        String mode = genChartByAiFromFileRequest.getMode();// todo 这部分还没开发，默认是生成摘要
-        Integer wordCount = genChartByAiFromFileRequest.getWordCount();
-        String model = genChartByAiFromFileRequest.getModel();
-        boolean isdeepSearch = genChartByAiFromFileRequest.isDeepSearch();
-        boolean isinternet = genChartByAiFromFileRequest.isInternet();
-
-        // 校验
-//        ThrowUtils.throwIf(StringUtils.isBlank(multipartFile), ErrorCode.PARAMS_ERROR, "内容不能为空");
-        ThrowUtils.throwIf(StringUtils.isBlank(model), ErrorCode.PARAMS_ERROR, "模型不能为空");
-
-        // 登录校验
-//        User loginUser = userService.getLoginUser(request);
-
-        // 将MultipartFile转换为InputStreamResource
-        InputStreamResource inputStreamResource = new InputStreamResource(multipartFile.getInputStream(), multipartFile.getOriginalFilename());
-
-        // 1. 上传文件给kimi客户端 获取文件id
-        String uploadResponse = MoonshotAiUtils.uploadFile(inputStreamResource);
-        JSONObject fileResponse = JSONUtil.parseObj(uploadResponse);
-        String fileId = fileResponse.getStr("id");
-        System.out.println("已上传KIMI");
-
-        // 2. 根据文件id从kimi客户端获取文件内容
-        String fileContent = MoonshotAiUtils.getFileContent(fileId);
-        System.out.println("已获取文件内容");
-        System.out.println("字数"+fileContent.length());
-
-        if (model.equals("Deepseek") && isdeepSearch) {
-            model = "deepseek-r1";
-        } else if (model.equals("Deepseek") && !isdeepSearch) {
-            model = "deepseek-v3";
-        }
-
-        // 调用AI（非KIMI）
-        GenerationResult generationResult;
-        try {
-            System.out.println("调用AI");
-            generationResult = qwenAI.callWithMessage(mode, wordCount, fileContent, title, model, isinternet);
-            System.out.println("已调用AI");
-        } catch (NoApiKeyException e) {
-            throw new RuntimeException(e);
-        } catch (InputRequiredException e) {
-            throw new RuntimeException(e);
-        }
-
-        //KIMI 待开发 todo
-
-        // 拆分generationResult(仅针对deepseekv3)
-        String answear = "";
-        String reasoning_content = ""; // 深度思考内容
-        answear = generationResult.getOutput().getChoices().get(0).getMessage().getContent();
-        reasoning_content= generationResult.getOutput().getChoices().get(0).getMessage().getReasoningContent();
-        System.out.println(reasoning_content+answear);
-
-        //4.对返回结果进行拆分 todo:最好改方法
-        String[] splits = answear.split("@@@@@@");
-        if (splits.length < 2) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "生成错误");
-        }
-        AIResponseVO aiResponseVO = new AIResponseVO();
-        String resultText = splits[0].trim();
-        String code = splits[1].trim();
-
-        // 插入数据库 todo
-
-        // 响应
-        aiResponseVO.setGenReasonContent(reasoning_content);
-        aiResponseVO.setGenText(resultText);
-        aiResponseVO.setGenCode(code);
-        aiResponseVO.setChartId(123456789L); // TODO: 2025/4/7 需要改
-        return ResultUtils.success(aiResponseVO);
+        ThrowUtils.throwIf(multipartFile == null || multipartFile.isEmpty(), ErrorCode.PARAMS_ERROR, "文件不能为空");
+        throw new BusinessException(ErrorCode.OPERATION_ERROR, "图表 AI 生成功能正在重构中，暂未开放");
 
     }
 

@@ -9,23 +9,19 @@ import cn.hutool.http.HttpRequest;
 import cn.hutool.http.Method;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import lombok.extern.slf4j.Slf4j;
 import lombok.NonNull;
 import lombok.SneakyThrows;
 import okhttp3.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
-
+@Slf4j
 public class MoonshotAiUtils {
 
-    private static final String API_KEY = "sk-FpJqRgrrvQjMZWxOmN7PAA6X4hwoxuQTT29z5RR07XyBfeya";
     private static final String MODELS_URL = "https://api.moonshot.cn/v1/models";
     private static final String FILES_URL = "https://api.moonshot.cn/v1/files";
     private static final String ESTIMATE_TOKEN_COUNT_URL = "https://api.moonshot.cn/v1/tokenizers/estimate-token-count";
@@ -103,7 +99,7 @@ public class MoonshotAiUtils {
         Request okhttpRequest = new Request.Builder()
                 .url(CHAT_COMPLETION_URL)
                 .post(RequestBody.create(requestBody, MediaType.get(ContentType.JSON.getValue())))
-                .addHeader("Authorization", "Bearer " + API_KEY)
+                .addHeader("Authorization", "Bearer " + getApiKey())
                 .build();
         Call call = new OkHttpClient().newCall(okhttpRequest);
         Response okhttpResponse = call.execute();
@@ -117,7 +113,7 @@ public class MoonshotAiUtils {
                 Optional.of(JSONUtil.parseObj(line))
                         .map(x -> x.getJSONObject("error"))
                         .map(x -> x.getStr("message"))
-                        .ifPresent(x -> System.out.println("error: " + x));
+                        .ifPresent(x -> log.error("Moonshot stream error: {}", x));
                 return;
             }
             line = StrUtil.replace(line, "data: ", StrUtil.EMPTY);
@@ -130,13 +126,20 @@ public class MoonshotAiUtils {
                     .map(x -> (JSONObject) x.get(0))
                     .map(x -> x.getJSONObject("delta"))
                     .map(x -> x.getStr("content"))
-                    .ifPresent(x -> System.out.println("rowData: " + x));
+                    .ifPresent(x -> log.debug("Moonshot stream chunk: {}", x));
         }
     }
 
     private static HttpRequest getCommonRequest(@NonNull String url) {
-        return HttpRequest.of(url).header(Header.AUTHORIZATION, "Bearer " + API_KEY);
+        return HttpRequest.of(url).header(Header.AUTHORIZATION, "Bearer " + getApiKey());
+    }
+
+    private static String getApiKey() {
+        String apiKey = System.getenv("MOONSHOT_API_KEY");
+        if (StrUtil.isBlank(apiKey)) {
+            throw new IllegalStateException("MOONSHOT_API_KEY is not configured");
+        }
+        return apiKey;
     }
 
 }
-

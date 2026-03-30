@@ -8,23 +8,23 @@ spring:
   # todo 需替换配置
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/my_db
-    username: root
-    password: 123456
+    url: ${DB_URL:jdbc:mysql://localhost:3306/my_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
   # Redis 配置
   # todo 需替换配置
   redis:
-    database: 1
-    host: localhost
-    port: 6379
-    timeout: 5000
-    password: 123456
+    database: ${REDIS_DATABASE:1}
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    timeout: ${REDIS_TIMEOUT:5000}
+    password: ${REDIS_PASSWORD:}
   # Elasticsearch 配置
   # todo 需替换配置
   elasticsearch:
-    uris: http://localhost:9200
-    username: root
-    password: 123456
+    uris: ${ES_URIS:http://localhost:9200}
+    username: ${ES_USERNAME:}
+    password: ${ES_PASSWORD:}
 mybatis-plus:
   configuration:
     # 生产环境关闭日志
@@ -33,5 +33,12 @@ mybatis-plus:
 knife4j:
   basic:
     enable: true
-    username: root
-    password: 123456
+    username: ${KNIFE4J_USERNAME:root}
+    password: ${KNIFE4J_PASSWORD:}
+
+app:
+  ai:
+    default-summary-model: ${APP_DEFAULT_SUMMARY_MODEL:qwen-long}
+    default-chat-model: ${APP_DEFAULT_CHAT_MODEL:qwen-long}
+    default-analysis-model: ${APP_DEFAULT_ANALYSIS_MODEL:qwen-long}
+    experimental-agent-app-id: ${APP_EXPERIMENTAL_AGENT_APP_ID:}

@@ -16,7 +16,9 @@ import com.alibaba.dashscope.exception.ApiException;
 import com.alibaba.dashscope.exception.InputRequiredException;
 import com.alibaba.dashscope.exception.NoApiKeyException;
 import com.yupi.springbootinit.utils.KimiUtils.java_sdk.MoonshotAiUtils;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 public class DeepseekAI {
     public static GenerationResult callWithMessage(String fileContent) throws ApiException, NoApiKeyException, InputRequiredException {
         Generation gen = new Generation();
@@ -58,13 +60,10 @@ public class DeepseekAI {
 
         try {
             GenerationResult result = callWithMessage(fileContent);
-            System.out.println("思考过程：");
-            System.out.println(result.getOutput().getChoices().get(0).getMessage().getReasoningContent());
-            System.out.println("回复内容：");
-            System.out.println(result.getOutput().getChoices().get(0).getMessage().getContent());
+            log.info("Deepseek reasoning: {}", result.getOutput().getChoices().get(0).getMessage().getReasoningContent());
+            log.info("Deepseek content: {}", result.getOutput().getChoices().get(0).getMessage().getContent());
         } catch (ApiException | NoApiKeyException | InputRequiredException e) {
-            // 使用日志框架记录异常信息
-            System.err.println("An error occurred while calling the generation service: " + e.getMessage());
+            log.error("An error occurred while calling the generation service", e);
         }
         System.exit(0);
     }
