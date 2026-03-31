@@ -2,19 +2,93 @@
 
 ## 项目概述
 
-这是一个前后端分离的文档理解系统，面向论文、报告、会议纪要、长文档阅读等场景，支持：
+这是一个前后端分离的文档理解系统，面向论文、研究报告、会议纪要、课程资料和长篇文档阅读等场景。系统围绕“单文档摘要、多文档对比、AI 阅读问答”三条主线构建，提供文档上传、正文抽取、层级式摘要生成、多文档分析、阅读助手、历史记录与模型管理等完整能力。
 
-- 单文档摘要
-- 多文档对比分析
-- AI 阅读 / 问答
-- 历史记录与文档管理
+系统架构如下：
 
-当前版本的后端已经从“全文直接塞 Prompt 一次性生成”的 demo 风格实现，重构为**长文档结构化处理中间层驱动**的实现：
+![系统首页](./README.assets/image-20250909155401832.png)
 
-- 单文档先做 `parse -> section -> chunk -> chunk summary -> section summary -> document memory`
-- 最终摘要、提纲、思维导图分阶段独立生成
-- 多文档分析基于 `DocumentProfile` 做维度推荐与对比报告生成
-- AI 阅读基于文档 chunk 检索与 citation 回答，而不是单纯依赖“全文 + 历史对话”
+## 核心功能
+
+### 1. 单文档摘要与层级式理解
+
+- 支持文件上传或文本输入，适配长报告、论文、项目文档等内容
+- 文档接入后先进行正文抽取、文本清洗、章节识别与 chunk 切分
+- 基于 chunk summary、section summary 和 document memory 生成最终摘要
+- 分别输出摘要、文档大纲与思维导图数据
+- 支持用户继续输入要求，对摘要结果做进一步调整
+
+![单文档摘要入口](./README.assets/image-20250910012114078.png)
+
+![摘要参数配置](./README.assets/image-20250910012540314.png)
+
+![单文档摘要结果](./README.assets/image-20250910012632710.png)
+
+![文档大纲展示](./README.assets/image-20250910012645118.png)
+
+![摘要调整与交互](./README.assets/image-20250910012619820.png)
+
+### 2. 多文档对比分析
+
+- 支持批量上传文档并通过 SSE 实时返回分析进度
+- 每篇文档先生成结构化的文档画像，用于后续多文档分析
+- 自动推荐分析维度，如主题、方法、贡献、实验结果、结论等
+- 支持按用户选中的维度逐项生成对比内容
+- 最终输出 Markdown 格式的结构化对比报告
+
+![多文档上传](./README.assets/image-20250910013018971.png)
+
+![多文档处理中](./README.assets/image-20250910013033458.png)
+
+![分析维度推荐](./README.assets/image-20250910013049815.png)
+
+![分析维度选择](./README.assets/image-20250910013059602.png)
+
+![多文档对比结果](./README.assets/image-20250910013121524.png)
+
+![多文档报告详情](./README.assets/image-20250910013143556.png)
+
+### 3. AI 阅读助手
+
+- 支持文档预览与问答同屏交互
+- 基于文档 chunk 检索完成阅读问答，而不是简单依赖整篇全文输入
+- 支持选段解释、引用追溯、章节信息返回
+- 为页面提供章节、主题、实体等导航相关后端数据
+
+![AI 阅读页面](./README.assets/image-20250910014846758.png)
+
+![AI 阅读问答](./README.assets/image-20250910014856393.png)
+
+![选段解释与阅读交互](./README.assets/image-20250910014906322.png)
+
+### 4. 历史记录管理
+
+- 记录单文档摘要历史
+- 记录多文档分析历史
+- 记录 AI 阅读历史
+- 支持按时间、标题、文件类型等条件查看与回溯结果
+
+![单文档历史记录](./README.assets/image-20250910015551795.png)
+
+![单文档结果详情](./README.assets/image-20250910015604625.png)
+
+![多文档历史记录](./README.assets/image-20250910015620937.png)
+
+![多文档结果详情](./README.assets/image-20250910015639116.png)
+
+### 5. 文档空间与模型管理
+
+- 提供文档列表、筛选、预览与复用入口
+- 支持从文档空间直接进入 AI 阅读
+- 提供模型查看与参数管理页面，支持多模型切换与信息展示
+
+![文档空间](./README.assets/image-20250910015752382.png)
+
+![模型列表](./README.assets/image-20250910015806866.png)
+
+![模型详情](./README.assets/image-20250910015820633.png)
+
+![模型参数管理](./README.assets/image-20250910015832493.png)
 
 ## 技术栈
 
@@ -34,177 +108,72 @@
 - MyBatis-Plus
 - MySQL 8
 - 腾讯云 COS
-- DashScope / 通义 / DeepSeek 模型调用
 - Moonshot / Kimi 文档正文抽取
+- DashScope / 通义 / DeepSeek 模型调用
 - SSE
 
-说明：
+## 后端实现思路
 
-- 仓库中保留了 `LangChain4j` 相关依赖，但当前主链路不是基于 LangChain4j 编排完成的。
-- 当前主链路的长文档摘要、多文档分析、AI 阅读增强，主要由 `service/chat` 下的自定义 workflow 实现。
+### 文档接入与结构化解析
 
-## 主要功能
+系统先完成文档上传、COS 存储与正文抽取，再对抽取后的文本进行清洗、章节识别和 token-aware chunk 切分。解析结果会落到结构化表中，供摘要、多文档分析和阅读问答复用。
 
-### 1. 单文档摘要
+核心实现位于：
 
-支持文件上传或文本输入，兼容旧接口：
+- `DocumentIngestionService`
+- `DocumentParseOrchestrator`
+- `DocumentStructureBuilder`
+- `ChunkingStrategy`
 
-- `/api/chat/start/fromFile`
-- `/api/chat/start/fromText`
-- `/api/chat/sendForAdjust`
+### 单文档层级式摘要
 
-当前后端实现流程：
+单文档摘要采用分层理解流程：
 
-1. 文档上传、COS 存储、Moonshot/Kimi 正文抽取
-2. 文本清洗与结构化解析
-3. section-aware + token-aware chunk 切分
-4. chunk 级结构化摘要
-5. section 级聚合摘要
-6. document memory 构建
-7. 分别生成：
-   - 摘要 Markdown
-   - 大纲 Markdown
-   - 思维导图 JSON
-8. 兼容旧前端返回 `genText / genCode / genOutline`
+1. 对 chunk 生成结构化摘要
+2. 聚合同一 section 下的 chunk summary
+3. 构建 document memory
+4. 分别生成 abstract、outline 与 mindmap
+5. 将结果落库并返回页面需要的摘要字段
 
-二次调整不再依赖恢复整篇长会话，而是优先基于 `document memory + 当前结果` 做 rewrite。
+这一流程适合处理整本书、超长报告、论文和较长会议纪要等文档内容。
 
-### 2. 多文档分析
+核心实现位于：
 
-兼容旧接口：
+- `LongDocumentSummaryWorkflowService`
+- `StructuredJsonOutputService`
+- `ChatPromptFactory`
 
-- `/api/chat/start/fromMultiFile`
-- `/api/chat/get/analysisItems`
-- `/api/chat/start/fromAnalysisItems`
-- `/api/chat/SSE`
+### 多文档分析
 
-当前后端实现流程：
+多文档分析首先为每篇文档生成文档画像，再基于多个文档画像完成维度推荐、分维度比较和最终报告组装。分析过程优先利用单文档中间表示，而不是直接拼接多篇全文。
 
-1. 批量上传时，每篇文档先走新的长文档摘要 pipeline
-2. 为每篇文档生成 `DocumentProfile`
-3. 多文档分析阶段读取多个 `DocumentProfile`
-4. 推荐分析维度时输出严格 JSON
-5. 用户选择维度后，生成结构化 comparison result
-6. 最终再组装 Markdown 报告
+核心实现位于：
 
-为了兼容旧前端和历史页：
+- `MultiFileAnalysisWorkflowService`
 
-- 新结果会写入新的 `multi_doc_analysis_task` / `multi_doc_analysis_task_file`
-- 同时仍会兼容写入旧的 `genabstract_for_multi_file`
+### AI 阅读与问答
 
-### 3. AI 阅读
+AI 阅读基于检索式问答完成回答生成，并支持引用定位与选段解释。系统会结合当前文档 chunk、相关 section 信息和 document memory 输出结果。
 
-兼容旧入口：
+核心实现位于：
 
-- `/api/chat/start/AdvancedAnalysis`
-- `/api/chat/send`
-- `/api/articleFile/enterAiRead`
+- `AiReadWorkflowService`
+- `ReadingAssistantService`
+- `RetrievalService`
+- `CitationAssembler`
 
-当前实现：
+### 结构化输出
 
-- 打开文档时先确保生成解析结果与 document memory
-- 问答时基于 chunk 检索，而不是直接全文问答
-- 回答中支持 citation 返回
-- 返回章节导航、主题、实体等后端数据
-
-新增接口：
-
-- `/api/chat/explainPassage`
-
-用于对选中文本做局部解释，输入是选段文本，后端会结合：
-
-- 当前 passage
-- 检索到的相关 chunk
-- 章节摘要
-- document memory
-
-生成解释结果和引用信息。
-
-### 4. 历史记录与文档管理
-
-- 单文档摘要历史
-- 多文档分析历史
-- AI 阅读记录
-- 文件列表、筛选、预览
-
-旧历史页面和接口保持可用。
-
-## 当前后端核心架构
-
-### Document Ingestion / Parsing Layer
-
-核心类：
-
-- [DocumentIngestionService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/DocumentIngestionService.java)
-- [DocumentParseOrchestrator](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/DocumentParseOrchestrator.java)
-- [DocumentStructureBuilder](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/DocumentStructureBuilder.java)
-- [ChunkingStrategy](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/ChunkingStrategy.java)
-
-职责：
-
-- 文件上传
-- COS 存储
-- Moonshot/Kimi 正文抽取
-- 文本清洗
-- section 识别
-- chunk 切分
-- offset / pageNo 近似映射
-
-### Long Document Understanding Layer
-
-核心类：
-
-- [LongDocumentSummaryWorkflowService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/LongDocumentSummaryWorkflowService.java)
-- [StructuredJsonOutputService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/StructuredJsonOutputService.java)
-- [ChatPromptFactory](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/ChatPromptFactory.java)
-
-职责：
-
-- chunk summary
-- section summary
-- document memory
-- abstract / outline / mindmap 独立生成
-- summary rewrite
-- JSON parse / repair
-- job 状态记录
-
-### Multi-Document Analysis Layer
-
-核心类：
-
-- [MultiFileAnalysisWorkflowService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/MultiFileAnalysisWorkflowService.java)
-
-职责：
-
-- DocumentProfile 读取
-- 维度推荐
-- 多文档 comparison section 生成
-- 最终 Markdown 报告生成
-- 新旧存储兼容
-
-### Reading Assistant Layer
-
-核心类：
-
-- [AiReadWorkflowService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/AiReadWorkflowService.java)
-- [ReadingAssistantService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/ReadingAssistantService.java)
-- [RetrievalService](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/RetrievalService.java)
-- [CitationAssembler](./AbstractGPT-backend/src/main/java/com/yupi/springbootinit/service/chat/CitationAssembler.java)
-
-职责：
-
-- retrieval-based QA
-- citation 组装
-- passage explanation
-- 章节 / 主题 / 实体导航支持
+系统的中间结果以 JSON 结构化输出为主，配合 parse / repair 机制处理模型输出漂移；面向用户展示的摘要、报告和阅读结果则以 Markdown 为主。
 
 ## 数据表
 
-旧表仍然保留，新增的长文档相关表见：
+数据库初始化包含基础业务表和长文档理解相关表，建表脚本位于：
 
-- [AbstractGPT-backend/sql/long_document_upgrade.sql](./AbstractGPT-backend/sql/long_document_upgrade.sql)
+- `AbstractGPT-backend/sql/create_table.sql`
+- `AbstractGPT-backend/sql/long_document_upgrade.sql`
 
-新增表包括：
+长文档与分析主链路使用的核心表包括：
 
 - `parsed_document`
 - `document_section`
@@ -215,6 +184,28 @@
 - `summary_job`
 - `multi_doc_analysis_task`
 - `multi_doc_analysis_task_file`
+
+## 核心接口
+
+### 单文档摘要
+
+- `/api/chat/start/fromFile`
+- `/api/chat/start/fromText`
+- `/api/chat/sendForAdjust`
+
+### 多文档分析
+
+- `/api/chat/start/fromMultiFile`
+- `/api/chat/get/analysisItems`
+- `/api/chat/start/fromAnalysisItems`
+- `/api/chat/SSE`
+
+### AI 阅读
+
+- `/api/chat/start/AdvancedAnalysis`
+- `/api/chat/send`
+- `/api/articleFile/enterAiRead`
+- `/api/chat/explainPassage`
 
 ## 部署说明
 
@@ -249,10 +240,10 @@
 - `APP_DEFAULT_CHAT_MODEL`
 - `APP_DEFAULT_ANALYSIS_MODEL`
 
-说明：
+默认配置：
 
-- 默认端口：`8101`
-- 默认 context-path：`/api`
+- 端口：`8101`
+- context-path：`/api`
 
 3. 启动后端
 
@@ -263,7 +254,7 @@
 java -jar target/AbstractGPT-backend-0.0.1-SNAPSHOT.jar
 ```
 
-或使用 Dockerfile：
+也可以使用 Docker：
 
 ```bash
 docker build -t abstractgpt-backend ./AbstractGPT-backend
@@ -315,35 +306,6 @@ llm4genAbstract/
 │           ├── RetrievalService.java
 │           ├── StructuredJsonOutputService.java
 │           └── SummaryWorkflowService.java
+├── README.assets/
 └── README.md
 ```
-
-## 测试
-
-当前补充了部分核心测试：
-
-- [SummaryResponseParserTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/SummaryResponseParserTest.java)
-- [ModelResolverTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/ModelResolverTest.java)
-- [AiReadWorkflowServiceTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/AiReadWorkflowServiceTest.java)
-- [DocumentStructureBuilderTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/DocumentStructureBuilderTest.java)
-- [ChunkingStrategyTest](./AbstractGPT-backend/src/test/java/com/yupi/springbootinit/service/chat/ChunkingStrategyTest.java)
-
-建议在本地有 JDK 17 的环境里执行：
-
-```bash
-cd AbstractGPT-backend
-./mvnw test
-```
-
-## 当前边界
-
-这次重构重点解决的是“主链路从 demo 风格走向可扩展的长文档 workflow”，但仍有边界：
-
-- 结构化解析目前是基于抽取后纯文本的规则式 section / chunk 解析，不是版面级 PDF parser
-- 检索当前主要是轻量 keyword-style retrieval，还不是完整向量检索 + rerank
-- `pageNo` 当前是近似映射，不是 PDF 原生页码定位
-- 旧的 `SummaryResponseParser` 和 `@@@@@@` 兼容逻辑仍保留在仓库里，但已不再是主链路核心协议
-
-## 截图
-
-项目截图仍可参考 `README.assets/` 中的页面效果，前端页面与交互入口基本保持不变，后端主链路已升级为新的实现。

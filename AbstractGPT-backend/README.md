@@ -2,18 +2,16 @@
 
 ## 简介
 
-这是项目的 Spring Boot 后端，负责：
+这是项目的 Spring Boot 后端，负责以下核心能力：
 
 - 文档上传与接入
 - COS 存储
-- Moonshot/Kimi 正文抽取
-- 单文档长摘要
+- Moonshot / Kimi 正文抽取
+- 单文档层级式摘要
 - 多文档对比分析
 - AI 阅读 / 问答
 - SSE 推送
 - MySQL 持久化
-
-当前主链路已重构为长文档 workflow，不再以“全文一次性生成摘要”作为核心实现。
 
 ## 运行环境
 
@@ -29,8 +27,6 @@
 sql/create_table.sql
 sql/long_document_upgrade.sql
 ```
-
-其中 `long_document_upgrade.sql` 用于初始化新的长文档解析、多文档任务和 job 状态表。
 
 ## 关键配置
 
@@ -87,9 +83,7 @@ java -jar target/AbstractGPT-backend-0.0.1-SNAPSHOT.jar
 - `service/chat/RetrievalService`
 - `service/chat/CitationAssembler`
 
-## 兼容接口
-
-旧接口仍保留可用：
+## 核心接口
 
 - `/api/chat/start/fromFile`
 - `/api/chat/start/fromText`
@@ -100,12 +94,9 @@ java -jar target/AbstractGPT-backend-0.0.1-SNAPSHOT.jar
 - `/api/chat/start/AdvancedAnalysis`
 - `/api/chat/send`
 - `/api/articleFile/enterAiRead`
-
-新增接口：
-
 - `/api/chat/explainPassage`
 
-## 新增表
+## 核心数据表
 
 - `parsed_document`
 - `document_section`
